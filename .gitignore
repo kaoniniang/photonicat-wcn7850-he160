@@ -1,0 +1,6 @@
+*.ko
+*.ipk
+*.tar
+*.tar.gz
+*.img
+*.bin
