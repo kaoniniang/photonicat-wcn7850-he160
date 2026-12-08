@@ -1,0 +1,38 @@
+From: Codex <codex@openai.com>
+Subject: [PATCH] cfg80211: accept HE 160 MHz capability without VHT160
+
+For 5 GHz 160 MHz chandefs, cfg80211 currently requires the VHT160
+capability even when the wiphy advertises HE 160 MHz support. HE-only
+devices such as this WCN7850 report HE160 but no VHT width capability.
+Honor the advertised HE 160 MHz PHY capability for channel validation;
+keep the existing VHT checks for devices that do not advertise HE160.
+
+--- a/net/wireless/chan.c
++++ b/net/wireless/chan.c
+@@ -1312,7 +1312,7 @@
+ 	struct ieee80211_sta_vht_cap *vht_cap;
+ 	struct ieee80211_edmg *edmg_cap;
+ 	u32 width, control_freq, cap;
+-	bool ext_nss_cap, support_80_80 = false, support_320 = false;
++	bool ext_nss_cap, support_80_80 = false, support_160 = false, support_320 = false;
+ 	const struct ieee80211_sband_iftype_data *iftd;
+ 	struct ieee80211_supported_band *sband;
+ 	int i;
+@@ -1408,6 +1408,17 @@
+ 		width = 160;
+ 		if (chandef->chan->band == NL80211_BAND_6GHZ)
+ 			break;
++		sband = wiphy->bands[chandef->chan->band];
++		for_each_sband_iftype_data(sband, i, iftd) {
++			if (iftd->he_cap.has_he &&
++			    (iftd->he_cap.he_cap_elem.phy_cap_info[0] &
++			     IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G)) {
++				support_160 = true;
++				break;
++			}
++		}
++		if (support_160)
++			break;
+ 		if (!vht_cap->vht_supported)
+ 			return false;
+ 		cap = vht_cap->cap & IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_MASK;
