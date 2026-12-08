@@ -1,0 +1,15 @@
+From: Codex <codex@openai.com>
+Subject: [PATCH] ath12k: detect CAC across the full chandef
+
+The primary channel may be non-DFS while another subchannel requires CAC,
+and firmware regulatory data may report dfs_cac_ms as zero. Determine CAC
+from the full chandef and the channel context radar flag.
+
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -7442,3 +7442,3 @@
+ 	if (arvif->vdev_type == WMI_VDEV_TYPE_AP &&
+-	    chandef->chan->dfs_cac_ms &&
+-	    chandef->chan->dfs_state == NL80211_DFS_USABLE) {
++	    ctx->radar_enabled &&
++	    cfg80211_chandef_dfs_usable(ath12k_ar_to_hw(ar)->wiphy, chandef)) {

@@ -1,0 +1,22 @@
+From: Codex <codex@openai.com>
+Subject: [PATCH] wifi: ath12k: retain WCN7850 VHT160 capability for HE160
+
+The driver already uses firmware-reported HE160 capability and WMI HE160
+mode, but clears the VHT 160 MHz width bit unconditionally. cfg80211 on
+this kernel still requires that VHT width capability to validate 5 GHz
+160 MHz chandefs. Preserve the firmware-reported 160 MHz bit while keeping
+unsupported 80+80 disabled.
+
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -5136,10 +5136,8 @@ ath12k_create_vht_cap(struct ath12k *ar, u32 rate_cap_tx_chainmask,
+ ath12k_set_vht_txbf_cap(ar, &vht_cap.cap);
+ 
+-/* TODO: Enable back VHT160 mode once association issues are fixed */
+-/* Disabling VHT160 and VHT80+80 modes */
+-vht_cap.cap &= ~IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_MASK;
+-vht_cap.cap &= ~IEEE80211_VHT_CAP_SHORT_GI_160;
++/* WCN7850 supports HE160; keep firmware-advertised VHT160 for cfg80211. */
++vht_cap.cap &= ~IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160_80PLUS80MHZ;
+ 
+ rx_mcs_map = 0;

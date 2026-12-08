@@ -1,0 +1,60 @@
+From: Codex <codex@openai.com>
+Subject: [PATCH] wifi: ath12k: restore DFS widths for single-PDEV WCN7850
+
+WCN7850 is a single-PDEV device. Keep the multi-channel non-DFS
+combination, and expose a separate single-channel DFS combination that
+includes 160 MHz. This follows the upstream ath12k design. It does not
+change firmware regulatory rules or country selection.
+
+diff --git a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+index cdb12c2..5afa8c7 100644
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -9037,7 +9037,9 @@ static int ath12k_mac_setup_iface_combinations(struct ath12k_hw *ah)
+ 	struct wiphy *wiphy = ah->hw->wiphy;
+ 	struct ieee80211_iface_combination *combinations;
+ 	struct ieee80211_iface_limit *limits;
+-	int n_limits, max_interfaces;
++	struct ath12k *ar;
++	int n_limits, max_interfaces, n_combinations = 1, i;
++	bool single_pdev_only = false;
+ 	bool ap, mesh, p2p;
+ 
+ 	ap = ath12k_mac_is_iface_mode_enable(ah, NL80211_IFTYPE_AP);
+@@ -9046,7 +9048,17 @@ static int ath12k_mac_setup_iface_combinations(struct ath12k_hw *ah)
+ 	mesh = IS_ENABLED(CPTCFG_MAC80211_MESH) &&
+ 		ath12k_mac_is_iface_mode_enable(ah, NL80211_IFTYPE_MESH_POINT);
+ 
+-	combinations = kzalloc(sizeof(*combinations), GFP_KERNEL);
++	for_each_ar(ah, ar, i) {
++		if (ar->ab->hw_params->single_pdev_only) {
++			single_pdev_only = true;
++			break;
++		}
++	}
++
++	if (single_pdev_only)
++		n_combinations = 2;
++
++	combinations = kcalloc(n_combinations, sizeof(*combinations), GFP_KERNEL);
+ 	if (!combinations)
+ 		return -ENOMEM;
+ 
+@@ -9100,8 +9112,16 @@ static int ath12k_mac_setup_iface_combinations(struct ath12k_hw *ah)
+ 						BIT(NL80211_CHAN_WIDTH_40) |
+ 						BIT(NL80211_CHAN_WIDTH_80);
+ 
++	if (single_pdev_only) {
++		combinations[0].radar_detect_widths |=
++			BIT(NL80211_CHAN_WIDTH_160);
++		combinations[1] = combinations[0];
++		combinations[1].num_different_channels = 2;
++		combinations[1].radar_detect_widths = 0;
++	}
++
+ 	wiphy->iface_combinations = combinations;
+-	wiphy->n_iface_combinations = 1;
++	wiphy->n_iface_combinations = n_combinations;
+ 
+ 	return 0;
+ }
